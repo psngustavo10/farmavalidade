@@ -1,0 +1,8 @@
+{
+  "appId": "com.farmavalidade.otc",
+  "appName": "FarmaValidade",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
