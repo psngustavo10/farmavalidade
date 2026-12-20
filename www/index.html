@@ -1,0 +1,3336 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#065f46" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>FarmaValidade — Controle de Vencimentos (Seção OTC)</title>
+
+  <!-- ZXing fallback library (loaded asynchronously; native BarcodeDetector is preferred on Chrome Android) -->
+  <script defer src="https://unpkg.com/@zxing/library@0.21.2/umd/index.min.js"></script>
+
+  <style>
+    :root {
+      --emerald-950: #022c22;
+      --emerald-900: #064e3b;
+      --emerald-800: #065f46;
+      --emerald-700: #047857;
+      --emerald-600: #059669;
+      --emerald-500: #10b981;
+      --emerald-100: #d1fae5;
+      --emerald-50: #ecfdf5;
+
+      --red-700: #b91c1c;
+      --red-600: #dc2626;
+      --red-100: #fee2e2;
+      --red-50: #fef2f2;
+
+      --blue-800: #1e40af;
+      --blue-700: #1d4ed8;
+      --blue-600: #2563eb;
+      --blue-100: #dbeafe;
+      --blue-50: #eff6ff;
+
+      --amber-800: #92400e;
+      --amber-500: #f59e0b;
+      --amber-100: #fef3c7;
+      --amber-50: #fffbeb;
+
+      --slate-950: #020617;
+      --slate-900: #0f172a;
+      --slate-800: #1e293b;
+      --slate-700: #334155;
+      --slate-600: #475569;
+      --slate-500: #64748b;
+      --slate-400: #94a3b8;
+      --slate-300: #cbd5e1;
+      --slate-200: #e2e8f0;
+      --slate-100: #f1f5f9;
+      --slate-50: #f8fafc;
+
+      --radius-lg: 18px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.09);
+      --nav-height: 68px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--slate-100);
+      color: var(--slate-800);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    body.modal-open {
+      overflow: hidden !important;
+      touch-action: none;
+    }
+
+    /* =====================================================================
+       NON-STICKY, NORMAL-FLOW COMPACT HEADER (scrolls completely out of view)
+       ===================================================================== */
+    .app-header {
+      position: relative;
+      background: linear-gradient(135deg, var(--emerald-900) 0%, var(--emerald-800) 60%, #047857 100%);
+      color: #ffffff;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 14px;
+      box-shadow: 0 2px 10px rgba(6, 78, 59, 0.18);
+    }
+
+    .header-inner {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      font-size: 0.72rem;
+      color: var(--emerald-100);
+      font-weight: 500;
+      margin-top: 1px;
+    }
+
+    .header-date {
+      text-align: right;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: #ecfdf5;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 5px 10px;
+      border-radius: 10px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* =====================================================================
+       MAIN CONTAINER
+       ===================================================================== */
+    .main-container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 14px 14px calc(var(--nav-height) + env(safe-area-inset-bottom) + 28px);
+    }
+
+    .tab-panel {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    /* =====================================================================
+       CARDS & COMMON ELEMENTS
+       ===================================================================== */
+    .card {
+      background: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      border: 1px solid var(--slate-200);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-title {
+      margin: 0 0 10px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--slate-900);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .muted-sm {
+      font-size: 0.78rem;
+      color: var(--slate-500);
+      margin: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =====================================================================
+       CYCLE CARD (scrolls cleanly with page)
+       ===================================================================== */
+    .cycle-card {
+      background: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 13px 14px;
+      border: 1px solid var(--slate-200);
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cycle-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .cycle-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--emerald-900);
+      background: var(--emerald-50);
+      border: 1px solid var(--emerald-100);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .cycle-countdown {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--slate-600);
+    }
+
+    .cycle-pills-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill-info {
+      font-size: 0.76rem;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .pill-red {
+      background: var(--red-600);
+      color: #ffffff;
+    }
+
+    .pill-blue {
+      background: var(--blue-700);
+      color: #ffffff;
+    }
+
+    .pill-blue-new {
+      background: var(--blue-600);
+      color: #ffffff;
+      box-shadow: 0 0 0 2px #fbbf24;
+    }
+
+    .cycle-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid var(--slate-100);
+    }
+
+    .btn-link-sm {
+      background: var(--slate-100);
+      border: 1px solid var(--slate-200);
+      color: var(--slate-700);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-link-sm.active {
+      background: var(--amber-100);
+      border-color: var(--amber-500);
+      color: var(--amber-800);
+    }
+
+    .cycle-select {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--slate-700);
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 9px;
+      padding: 5px 8px;
+      margin-left: auto;
+    }
+
+    /* =====================================================================
+       SIMPLIFIED FAST REGISTRATION FORM ("Bipar")
+       ===================================================================== */
+    .btn-scan-hero {
+      width: 100%;
+      min-height: 58px;
+      border: none;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--emerald-700) 0%, var(--emerald-600) 100%);
+      color: #ffffff;
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(5, 150, 105, 0.28);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn-scan-hero:active {
+      transform: scale(0.985);
+      filter: brightness(0.96);
+    }
+
+    .form-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--slate-600);
+      margin-bottom: 6px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .text-input {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 13px;
+      border-radius: 12px;
+      border: 1.5px solid var(--slate-300);
+      background: var(--slate-50);
+      color: var(--slate-900);
+      font-size: 0.96rem;
+      font-weight: 600;
+      outline: none;
+      transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+    }
+
+    .text-input:focus {
+      border-color: var(--emerald-600);
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+    }
+
+    .ean-input {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .btn-secondary {
+      min-height: 48px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1.5px solid var(--slate-200);
+      background: var(--slate-100);
+      color: var(--slate-800);
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .btn-secondary:active {
+      background: var(--slate-200);
+    }
+
+    .existing-chip {
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: var(--emerald-50);
+      border: 1px solid #a7f3d0;
+      font-size: 0.8rem;
+      color: var(--emerald-900);
+      line-height: 1.4;
+    }
+
+    .existing-chip strong {
+      display: block;
+      font-size: 0.82rem;
+    }
+
+    /* Quick Month Selector */
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+
+    .month-btn {
+      position: relative;
+      min-height: 52px;
+      border-radius: 12px;
+      border: 2px solid transparent;
+      font-size: 0.86rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      padding: 4px 2px;
+      transition: transform 0.1s ease, box-shadow 0.15s ease;
+    }
+
+    .month-btn:active {
+      transform: scale(0.96);
+    }
+
+    .month-btn-red {
+      background: var(--red-50);
+      border-color: #fca5a5;
+      color: var(--red-700);
+    }
+
+    .month-btn-red.selected {
+      background: var(--red-600);
+      border-color: var(--red-700);
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(220, 38, 38, 0.3);
+    }
+
+    .month-btn-blue {
+      background: var(--blue-50);
+      border-color: #93c5fd;
+      color: var(--blue-800);
+    }
+
+    .month-btn-blue.selected {
+      background: var(--blue-700);
+      border-color: var(--blue-800);
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(29, 78, 216, 0.3);
+    }
+
+    .month-btn-tag {
+      font-size: 0.62rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      opacity: 0.9;
+    }
+
+    .badge-new-dot {
+      position: absolute;
+      top: -6px;
+      right: -4px;
+      background: #f59e0b;
+      color: #1e293b;
+      font-size: 0.58rem;
+      font-weight: 900;
+      padding: 1px 5px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+
+    .month-extra-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .other-month-input {
+      width: 145px;
+      min-height: 44px;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.95rem;
+      font-weight: 800;
+    }
+
+    .keep-month-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--slate-600);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .keep-month-toggle input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--emerald-700);
+    }
+
+    /* Name & Qty row */
+    .name-qty-grid {
+      display: grid;
+      grid-template-columns: 1fr 122px;
+      gap: 10px;
+      align-items: end;
+    }
+
+    @media (max-width: 380px) {
+      .name-qty-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .qty-stepper {
+      display: flex;
+      align-items: center;
+      height: 48px;
+      border-radius: 12px;
+      border: 1.5px solid var(--slate-300);
+      background: var(--slate-50);
+      overflow: hidden;
+    }
+
+    .qty-btn {
+      width: 38px;
+      height: 100%;
+      border: none;
+      background: transparent;
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--slate-700);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qty-btn:active {
+      background: var(--slate-200);
+    }
+
+    .qty-input {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: transparent;
+      text-align: center;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--slate-900);
+      outline: none;
+      -moz-appearance: textfield;
+    }
+
+    .qty-input::-webkit-outer-spin-button,
+    .qty-input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    /* Collapsible details accordion */
+    .more-details {
+      border: 1px solid var(--slate-200);
+      border-radius: 12px;
+      background: var(--slate-50);
+      padding: 0 12px;
+    }
+
+    .more-details summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px 0;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--slate-600);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .more-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .more-details[open] summary .chev {
+      transform: rotate(180deg);
+    }
+
+    .more-details-body {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding-bottom: 12px;
+    }
+
+    @media (max-width: 420px) {
+      .more-details-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Live status strip */
+    .status-strip {
+      border-radius: 12px;
+      padding: 10px 13px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-neutral {
+      background: var(--slate-100);
+      color: var(--slate-600);
+      border: 1px solid var(--slate-200);
+    }
+
+    .status-withdraw {
+      background: var(--red-50);
+      color: var(--red-700);
+      border: 1px solid #fca5a5;
+    }
+
+    .status-eligible {
+      background: var(--blue-50);
+      color: var(--blue-800);
+      border: 1px solid #93c5fd;
+    }
+
+    .status-future {
+      background: var(--emerald-50);
+      color: var(--emerald-800);
+      border: 1px solid #a7f3d0;
+    }
+
+    /* Primary Save Button */
+    .btn-save {
+      width: 100%;
+      min-height: 54px;
+      border: none;
+      border-radius: 14px;
+      background: var(--slate-900);
+      color: #ffffff;
+      font-size: 1.02rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn-save:active {
+      transform: scale(0.985);
+      background: var(--slate-800);
+    }
+
+    /* Compact list items */
+    .item-card {
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 12px 13px;
+      border: 1px solid var(--slate-200);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .item-card.urgent {
+      border-left: 4px solid var(--red-700);
+    }
+
+    .item-card.cycle-out {
+      border-left: 4px solid var(--red-600);
+    }
+
+    .item-card.eligible {
+      border-left: 4px solid var(--blue-700);
+    }
+
+    .item-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .item-name {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--slate-900);
+      margin: 0 0 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .item-meta {
+      font-size: 0.76rem;
+      color: var(--slate-500);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .tag-expiry {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 7px;
+    }
+
+    .tag-red { background: var(--red-100); color: var(--red-700); }
+    .tag-blue { background: var(--blue-100); color: var(--blue-800); }
+    .tag-green { background: var(--emerald-100); color: var(--emerald-900); }
+    .tag-amber { background: var(--amber-100); color: var(--amber-800); }
+
+    .item-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-sm {
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      border: 1px solid var(--slate-200);
+      background: var(--slate-50);
+      color: var(--slate-700);
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .btn-sm-danger {
+      background: var(--red-600);
+      border-color: var(--red-600);
+      color: #ffffff;
+    }
+
+    .btn-sm-blue {
+      background: var(--blue-700);
+      border-color: var(--blue-700);
+      color: #ffffff;
+    }
+
+    .btn-sm-emerald {
+      background: var(--emerald-700);
+      border-color: var(--emerald-700);
+      color: #ffffff;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--slate-200);
+      background: var(--slate-50);
+      color: var(--slate-600);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    /* Section Headers inside tabs */
+    .section-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .group-label {
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--slate-500);
+      margin: 4px 2px 0;
+    }
+
+    /* Filter chips */
+    .chips-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+
+    .chips-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-chip {
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--slate-200);
+      background: #ffffff;
+      color: var(--slate-700);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .filter-chip.active {
+      background: var(--emerald-800);
+      border-color: var(--emerald-800);
+      color: #ffffff;
+    }
+
+    /* Empty state */
+    .empty-box {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--slate-500);
+      background: #ffffff;
+      border-radius: var(--radius-lg);
+      border: 1px dashed var(--slate-300);
+    }
+
+    .empty-box h3 {
+      margin: 8px 0 4px;
+      font-size: 0.96rem;
+      color: var(--slate-800);
+    }
+
+    .empty-box p {
+      margin: 0;
+      font-size: 0.82rem;
+    }
+
+    /* Inventory grouped card */
+    .ean-group-card {
+      background: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      border: 1px solid var(--slate-200);
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ean-group-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .lot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 11px;
+      border: 1px solid var(--slate-200);
+      background: var(--slate-50);
+    }
+
+    .lot-row.lot-red { background: var(--red-50); border-color: #fecaca; }
+    .lot-row.lot-blue { background: var(--blue-50); border-color: #bfdbfe; }
+    .lot-row.lot-green { background: var(--emerald-50); border-color: #a7f3d0; }
+
+    /* Backup Buttons Grid */
+    .backup-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 400px) {
+      .backup-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .btn-backup {
+      min-height: 46px;
+      border-radius: 12px;
+      border: 1.5px solid var(--slate-200);
+      background: #ffffff;
+      color: var(--slate-800);
+      font-size: 0.84rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+    }
+
+    .btn-backup:active {
+      background: var(--slate-100);
+    }
+
+    .btn-backup.csv {
+      background: var(--emerald-700);
+      border-color: var(--emerald-700);
+      color: #ffffff;
+    }
+
+    .btn-backup.danger {
+      color: var(--red-700);
+      border-color: #fecaca;
+      background: var(--red-50);
+    }
+
+    /* =====================================================================
+       FIXED BOTTOM NAVIGATION BAR (5 TABS)
+       ===================================================================== */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      background: #ffffff;
+      border-top: 1px solid var(--slate-200);
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    }
+
+    .bottom-nav-inner {
+      max-width: 720px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 2px;
+    }
+
+    .nav-btn {
+      position: relative;
+      border: none;
+      background: transparent;
+      color: var(--slate-500);
+      font-size: 0.68rem;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 50px;
+      border-radius: 12px;
+      cursor: pointer;
+      padding: 4px 2px;
+    }
+
+    .nav-btn.active {
+      color: var(--emerald-800);
+      background: var(--emerald-50);
+    }
+
+    .nav-badge {
+      position: absolute;
+      top: 4px;
+      right: calc(50% - 22px);
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      font-size: 0.66rem;
+      font-weight: 900;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-badge-red { background: var(--red-600); }
+    .nav-badge-blue { background: var(--blue-700); }
+
+    /* =====================================================================
+       TRUE FULLSCREEN BARCODE SCANNER OVERLAY (ZERO HEADER OVERLAP)
+       ===================================================================== */
+    .scanner-modal {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      z-index: 99999;
+      background: #000000;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .scanner-modal.open {
+      display: flex;
+    }
+
+    #scanner-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    /* Mask leaving crisp horizontal 1D aiming strip */
+    .scanner-mask {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .scanner-aim-box {
+      position: relative;
+      width: min(86vw, 440px);
+      height: 120px;
+      border-radius: 16px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.62);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .scanner-aim-box.locking {
+      border-color: #fbbf24;
+    }
+
+    .scanner-aim-box.locked {
+      border-color: #10b981;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.62), 0 0 24px rgba(16, 185, 129, 0.85);
+    }
+
+    /* Corner brackets */
+    .corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-color: #10b981;
+      border-style: solid;
+      border-width: 0;
+    }
+    .corner-tl { top: -2px; left: -2px; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 16px; }
+    .corner-tr { top: -2px; right: -2px; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 16px; }
+    .corner-bl { bottom: -2px; left: -2px; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 16px; }
+    .corner-br { bottom: -2px; right: -2px; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 16px; }
+
+    .scan-line {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      height: 2px;
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+      top: 50%;
+      animation: scanSweep 1.8s ease-in-out infinite;
+    }
+
+    @keyframes scanSweep {
+      0%, 100% { top: 20%; opacity: 0.75; }
+      50% { top: 80%; opacity: 1; }
+    }
+
+    .scanner-status-pill {
+      margin-bottom: 14px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(6px);
+      text-align: center;
+      max-width: 90vw;
+    }
+
+    .scanner-status-pill.ok {
+      background: rgba(5, 150, 105, 0.92);
+      border-color: #6ee7b7;
+    }
+
+    .scanner-engine-tag {
+      margin-top: 12px;
+      font-size: 0.68rem;
+      color: rgba(255, 255, 255, 0.72);
+      font-weight: 600;
+    }
+
+    .scanner-top-bar {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0) 100%);
+    }
+
+    .scanner-title {
+      color: #ffffff;
+      font-size: 0.94rem;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .scanner-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cam-tool-btn {
+      height: 44px;
+      min-width: 44px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 23, 42, 0.72);
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .cam-tool-btn.active {
+      background: #fbbf24;
+      color: #0f172a;
+      border-color: #fbbf24;
+    }
+
+    .cam-close-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.6);
+      background: rgba(220, 38, 38, 0.9);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .scanner-bottom-dock {
+      position: relative;
+      z-index: 4;
+      padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+      background: linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.4) 75%, rgba(0, 0, 0, 0) 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dock-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .dock-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: #f8fafc;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .dock-toggle input {
+      width: 18px;
+      height: 18px;
+      accent-color: #10b981;
+    }
+
+    .dock-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .dock-btn {
+      min-height: 48px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(30, 41, 59, 0.85);
+      color: #ffffff;
+      font-size: 0.84rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+    }
+
+    /* High-contrast confirmation card inside fullscreen scanner */
+    .scanner-confirm-card {
+      background: #ffffff;
+      color: var(--slate-900);
+      border-radius: 18px;
+      padding: 15px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .confirm-ean-display {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.45rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-align: center;
+      color: var(--emerald-900);
+      background: var(--emerald-50);
+      border: 2px solid var(--emerald-500);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .confirm-product-name {
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-align: center;
+      color: var(--slate-700);
+      margin: 0;
+    }
+
+    .confirm-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .scanner-error-banner {
+      background: rgba(185, 28, 28, 0.92);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    /* =====================================================================
+       CUSTOM IN-APP DIALOG & TOAST
+       ===================================================================== */
+    .dialog-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100000;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .dialog-backdrop.open {
+      display: flex;
+    }
+
+    .dialog-box {
+      width: 100%;
+      max-width: 390px;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dialog-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--slate-900);
+    }
+
+    .dialog-body {
+      font-size: 0.88rem;
+      color: var(--slate-600);
+      margin: 0;
+    }
+
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .toast-host {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + 14px);
+      z-index: 100001;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: var(--slate-900);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .toast.success { border-left: 4px solid #10b981; }
+    .toast.error { border-left: 4px solid #ef4444; background: #7f1d1d; }
+    .toast.info { border-left: 4px solid #3b82f6; }
+
+    .toast-undo {
+      border: none;
+      background: rgba(255, 255, 255, 0.16);
+      color: #a7f3d0;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =====================================================================
+       COMPACT NON-STICKY HEADER (scrolls out of view normally)
+       ===================================================================== -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a7f3d0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
+            <path d="m8.5 8.5 7 7"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">FarmaValidade • OTC</h1>
+          <div class="brand-sub">Controle de Vencimentos • Dia 25</div>
+        </div>
+      </div>
+      <div class="header-date" id="header-date">--/--/----</div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN SCROLLABLE CONTENT
+       ===================================================================== -->
+  <main class="main-container">
+
+    <!-- ===================== TAB 1: BIPAR (SIMPLIFIED) ===================== -->
+    <section id="panel-bipar" class="tab-panel active">
+
+      <!-- Compact Cycle Card (normal flow, scrolls away) -->
+      <div class="cycle-card">
+        <div class="cycle-top">
+          <span class="cycle-badge" id="cycle-badge-label">Ciclo: 25/--/----</span>
+          <span class="cycle-countdown" id="cycle-countdown">Carregando...</span>
+        </div>
+
+        <div class="cycle-pills-row" id="cycle-pills-row"></div>
+
+        <div class="cycle-controls">
+          <button type="button" class="btn-link-sm" id="btn-preview-next25" onclick="toggleNextCyclePreview()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+            <span id="btn-preview-next25-text">Próximo ciclo</span>
+          </button>
+
+          <select id="cycle-ref-select" class="cycle-select" onchange="onChangeCycleSelect(this.value)" aria-label="Selecionar ciclo de referência"></select>
+        </div>
+      </div>
+
+      <!-- Giant Emerald Fullscreen Scanner Trigger -->
+      <button type="button" class="btn-scan-hero" onclick="openScannerModal()">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+          <circle cx="12" cy="13" r="3"/>
+        </svg>
+        <span>Ler Código de Barras</span>
+      </button>
+
+      <!-- Simplified Registration Form -->
+      <form id="register-form" class="card form-card" onsubmit="handleSaveProduct(event)">
+        <!-- EAN Input Row -->
+        <div>
+          <label class="field-label" for="input-ean">
+            <span>Código de barras (EAN)</span>
+            <span id="ean-valid-hint" style="font-weight:700; text-transform:none; color:#64748b;">8, 12 ou 13 dígitos</span>
+          </label>
+          <div class="input-row">
+            <input type="text" id="input-ean" class="text-input ean-input" inputmode="numeric" autocomplete="off"
+              placeholder="Bipe ou digite o EAN..." oninput="onEanInput(this.value)" onkeydown="onEanKeydown(event)" />
+            <button type="button" class="btn-secondary" onclick="lookupEanNow(true)">Buscar</button>
+          </div>
+          <div id="ean-existing-chip" class="existing-chip hidden"></div>
+        </div>
+
+        <!-- 1-Tap Quick Month Selector -->
+        <div>
+          <div class="field-label">
+            <span>Validade</span>
+            <span style="text-transform:none; font-weight:600; color:#64748b;">1 toque no mês</span>
+          </div>
+          <div class="month-grid" id="quick-month-grid"></div>
+
+          <div class="month-extra-row">
+            <input type="text" id="input-expiry" class="text-input other-month-input" inputmode="numeric" maxlength="7"
+              placeholder="Outro MM/AAAA" autocomplete="off" oninput="onExpiryInput(this)" />
+            <label class="keep-month-toggle">
+              <input type="checkbox" id="toggle-keep-month" />
+              <span>Manter mês selecionado após salvar</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Name + Qty Row -->
+        <div class="name-qty-grid">
+          <div>
+            <label class="field-label" for="input-name">Nome do produto (opcional)</label>
+            <input type="text" id="input-name" class="text-input" autocomplete="off" placeholder="Ex: Dorflex 36 comp." />
+          </div>
+          <div>
+            <label class="field-label" for="input-qty">Qtd</label>
+            <div class="qty-stepper">
+              <button type="button" class="qty-btn" onclick="stepQty(-1)" aria-label="Diminuir quantidade">−</button>
+              <input type="number" id="input-qty" class="qty-input" value="1" min="1" max="9999" required />
+              <button type="button" class="qty-btn" onclick="stepQty(1)" aria-label="Aumentar quantidade">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible Optional Details -->
+        <details class="more-details" id="more-details-box">
+          <summary>
+            <span>Mais detalhes (lote, observação)</span>
+            <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="transition:transform 0.15s;"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <div class="more-details-body">
+            <div>
+              <label class="field-label" for="input-lot">Lote</label>
+              <input type="text" id="input-lot" class="text-input" autocomplete="off" placeholder="Ex: L2409" />
+            </div>
+            <div>
+              <label class="field-label" for="input-note">Observação</label>
+              <input type="text" id="input-note" class="text-input" autocomplete="off" placeholder="Ex: Gôndola 02" />
+            </div>
+          </div>
+        </details>
+
+        <!-- Live Classification Status Strip -->
+        <div id="live-status-strip" class="status-strip status-neutral">
+          <span>Selecione ou digite a validade para ver o status no ciclo OTC.</span>
+        </div>
+
+        <!-- Big Save Button -->
+        <button type="submit" class="btn-save">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>Salvar Produto</span>
+        </button>
+      </form>
+
+      <!-- Recent 3 Entries Preview -->
+      <div class="card">
+        <div class="card-title">
+          <span>Últimos 3 registros</span>
+          <span class="muted-sm" id="total-stock-mini">0 lotes no total</span>
+        </div>
+        <div id="recent-three-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 2: RETIRAR ===================== -->
+    <section id="panel-retirar" class="tab-panel">
+      <div class="card">
+        <div class="section-header-bar">
+          <div>
+            <h2 class="card-title" style="margin-bottom:2px; color:#b91c1c;">🚨 Recolher / Descartar</h2>
+            <p class="muted-sm" id="retirar-subtitle">Produtos OTC com validade até --/----</p>
+          </div>
+          <button type="button" id="btn-withdraw-all" class="btn-sm btn-sm-danger hidden" onclick="promptWithdrawAll()">
+            Retirar Todos
+          </button>
+        </div>
+      </div>
+      <div id="retirar-content" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </section>
+
+    <!-- ===================== TAB 3: ELEGÍVEIS ===================== -->
+    <section id="panel-elegiveis" class="tab-panel">
+      <div class="card">
+        <div class="section-header-bar">
+          <div>
+            <h2 class="card-title" style="margin-bottom:2px; color:#1d4ed8;">📋 Meses Elegíveis OTC</h2>
+            <p class="muted-sm" id="elegiveis-subtitle">Janela liberada para cadastro: --/-- a --/--</p>
+          </div>
+          <button type="button" id="btn-jump-new-month" class="btn-sm btn-sm-blue" onclick="jumpToBiparMonth(null)">
+            + Bipar mês novo
+          </button>
+        </div>
+      </div>
+      <div id="elegiveis-content" style="display:flex; flex-direction:column; gap:12px;"></div>
+    </section>
+
+    <!-- ===================== TAB 4: ESTOQUE ===================== -->
+    <section id="panel-estoque" class="tab-panel">
+      <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="section-header-bar">
+          <h2 class="card-title" style="margin:0;">📦 Estoque por Produto (EAN)</h2>
+          <span class="muted-sm" id="estoque-summary">0 produtos</span>
+        </div>
+        <input type="text" id="estoque-search" class="text-input" placeholder="Buscar por nome, EAN ou MM/AAAA..." oninput="renderEstoque()" />
+        <div class="chips-scroll" id="estoque-filters">
+          <button type="button" class="filter-chip active" data-filter="all" onclick="setEstoqueFilter('all')">Todos</button>
+          <button type="button" class="filter-chip" data-filter="retirar" onclick="setEstoqueFilter('retirar')">Retirar</button>
+          <button type="button" class="filter-chip" data-filter="elegiveis" onclick="setEstoqueFilter('elegiveis')">Elegíveis</button>
+          <button type="button" class="filter-chip" data-filter="futuros" onclick="setEstoqueFilter('futuros')">Futuros</button>
+        </div>
+      </div>
+      <div id="estoque-content" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </section>
+
+    <!-- ===================== TAB 5: HISTÓRICO & BACKUP ===================== -->
+    <section id="panel-historico" class="tab-panel">
+      <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+        <div>
+          <h2 class="card-title" style="margin-bottom:2px;">💾 Backup e Exportação</h2>
+          <p class="muted-sm">Os dados ficam salvos neste aparelho (localStorage). Exporte para segurança.</p>
+        </div>
+        <div class="backup-grid">
+          <button type="button" class="btn-backup csv" onclick="exportCSV()">
+            Exportar CSV (Excel)
+          </button>
+          <button type="button" class="btn-backup" onclick="exportJSON()">
+            Exportar Backup (JSON)
+          </button>
+          <label class="btn-backup" style="cursor:pointer;">
+            Importar Backup (JSON)
+            <input type="file" accept=".json,application/json" style="display:none;" onchange="importJSON(event)" />
+          </label>
+          <button type="button" class="btn-backup danger" onclick="promptClearAllData()">
+            Limpar todos os dados
+          </button>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="section-header-bar">
+          <div>
+            <h2 class="card-title" style="margin-bottom:2px;">🕒 Histórico de Retiradas</h2>
+            <p class="muted-sm">Produtos removidos da área de venda</p>
+          </div>
+          <span class="muted-sm" id="historico-count">0 itens</span>
+        </div>
+        <div id="historico-content" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =====================================================================
+       FIXED BOTTOM NAVIGATION (5 TABS)
+       ===================================================================== -->
+  <nav class="bottom-nav" aria-label="Navegação principal">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-btn active" data-tab="bipar" onclick="switchTab('bipar')">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
+        <span>Bipar</span>
+      </button>
+
+      <button type="button" class="nav-btn" data-tab="retirar" onclick="switchTab('retirar')">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>Retirar</span>
+        <span class="nav-badge nav-badge-red hidden" id="badge-retirar">0</span>
+      </button>
+
+      <button type="button" class="nav-btn" data-tab="elegiveis" onclick="switchTab('elegiveis')">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Elegíveis</span>
+        <span class="nav-badge nav-badge-blue hidden" id="badge-elegiveis">0</span>
+      </button>
+
+      <button type="button" class="nav-btn" data-tab="estoque" onclick="switchTab('estoque')">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        <span>Estoque</span>
+      </button>
+
+      <button type="button" class="nav-btn" data-tab="historico" onclick="switchTab('historico')">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+        <span>Histórico</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- =====================================================================
+       TRUE FULLSCREEN BARCODE SCANNER MODAL (z-index: 99999)
+       ===================================================================== -->
+  <div id="scanner-modal" class="scanner-modal" role="dialog" aria-modal="true" aria-label="Leitor de código de barras em tela cheia">
+    <video id="scanner-video" playsinline autoplay muted></video>
+
+    <!-- Wide horizontal aiming strip overlay -->
+    <div class="scanner-mask">
+      <div class="scanner-status-pill" id="scanner-status-pill">Centralize as barras na faixa</div>
+      <div class="scanner-aim-box" id="scanner-aim-box">
+        <span class="corner corner-tl"></span>
+        <span class="corner corner-tr"></span>
+        <span class="corner corner-bl"></span>
+        <span class="corner corner-br"></span>
+        <div class="scan-line" id="scanner-scan-line"></div>
+      </div>
+      <div class="scanner-engine-tag" id="scanner-engine-tag">Preparando câmera...</div>
+    </div>
+
+    <!-- Top overlay bar -->
+    <div class="scanner-top-bar">
+      <h2 class="scanner-title">Aponte para o código de barras</h2>
+      <div class="scanner-top-actions">
+        <button type="button" id="btn-cam-torch" class="cam-tool-btn hidden" onclick="toggleTorch()" aria-label="Lanterna">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </button>
+        <button type="button" id="btn-cam-zoom" class="cam-tool-btn hidden" onclick="cycleZoom()" aria-label="Zoom">1x</button>
+        <button type="button" class="cam-close-btn" onclick="closeScannerModal()" aria-label="Fechar câmera">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom overlay dock -->
+    <div class="scanner-bottom-dock">
+      <div id="scanner-error-banner" class="scanner-error-banner hidden"></div>
+
+      <!-- Scanning controls -->
+      <div id="scanner-dock-idle" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="dock-controls">
+          <label class="dock-toggle">
+            <input type="checkbox" id="toggle-confirm-scan" checked />
+            <span>Confirmar antes de usar</span>
+          </label>
+        </div>
+        <div class="dock-buttons">
+          <label class="dock-btn" style="cursor:pointer;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            <span>Foto / Galeria</span>
+            <input type="file" id="scanner-photo-input" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoDecode(event)" />
+          </label>
+          <button type="button" class="dock-btn" onclick="closeScannerModalAndFocusManual()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="8" y1="15" x2="16" y2="15"/></svg>
+            <span>Digitar manual</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Confirmation card after consensus lock -->
+      <div id="scanner-confirm-card" class="scanner-confirm-card hidden">
+        <div style="font-size:0.78rem; font-weight:800; color:#047857; text-align:center; text-transform:uppercase; letter-spacing:0.04em;">
+          Código validado (GS1)
+        </div>
+        <div class="confirm-ean-display" id="confirm-ean-text">000 00000 0000 0</div>
+        <p class="confirm-product-name" id="confirm-product-name"></p>
+        <div class="confirm-actions">
+          <button type="button" class="btn-secondary" style="min-height:48px;" onclick="resumeScanningFromConfirm()">
+            Ler de novo
+          </button>
+          <button type="button" class="btn-sm btn-sm-emerald" style="min-height:48px; justify-content:center; font-size:0.9rem;" onclick="acceptConfirmedBarcode()">
+            Usar este código
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offscreen canvas for cropped barcode frame decoding -->
+  <canvas id="scanner-crop-canvas" style="display:none;"></canvas>
+
+  <!-- Custom In-App Confirmation / Edit Modal -->
+  <div id="dialog-backdrop" class="dialog-backdrop" role="dialog" aria-modal="true">
+    <div class="dialog-box">
+      <h3 class="dialog-title" id="dialog-title">Confirmar</h3>
+      <div class="dialog-body" id="dialog-body"></div>
+      <div class="dialog-actions" id="dialog-actions"></div>
+    </div>
+  </div>
+
+  <!-- Toast Host -->
+  <div id="toast-host" class="toast-host" aria-live="polite"></div>
+
+  <script>
+    'use strict';
+
+    /* =====================================================================
+       CONSTANTS & STATE
+       ===================================================================== */
+    const STORAGE_KEY = 'farmavalidade_otc_data';
+    const KEEP_MONTH_KEY = 'farmavalidade_otc_keep_month';
+    const CONFIRM_SCAN_KEY = 'farmavalidade_otc_confirm_scan';
+
+    let state = {
+      items: [],       // { id, barcode, name, expiry, qty, lot, note, createdAt }
+      history: [],     // { ...item, withdrawnAt }
+      activeTab: 'bipar',
+      cycleMode: 'today', // 'today' | 'next25' | 'custom'
+      customCycleYM: '',  // 'YYYY-MM'
+      estoqueFilter: 'all',
+      lastSavedUndo: null
+    };
+
+    // Scanner runtime variables
+    let scanStream = null;
+    let scanTrack = null;
+    let scanLoopTimer = null;
+    let scannerOpen = false;
+    let scannerPaused = false;
+    let scannerEngine = 'none'; // 'native' | 'zxing' | 'none'
+    let nativeDetector = null;
+    let zxingReader = null;
+    let torchOn = false;
+    let zoomLevels = [1, 1.5, 2];
+    let zoomIndex = 0;
+    let zoomCaps = null;
+    let pendingConfirmedEan = '';
+    let consensusHistory = []; // [{ code, ts }]
+
+    /* =====================================================================
+       INITIALIZATION
+       ===================================================================== */
+    document.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      initPreferences();
+      initCycleSelect();
+      renderAll();
+
+      // Cleanly release camera if user switches tabs/apps or leaves page
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && scannerOpen) {
+          stopScannerMedia();
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        stopScannerMedia();
+      });
+    });
+
+    function initPreferences() {
+      const keepMonth = localStorage.getItem(KEEP_MONTH_KEY) === 'true';
+      const keepToggle = document.getElementById('toggle-keep-month');
+      keepToggle.checked = keepMonth;
+      keepToggle.addEventListener('change', () => {
+        localStorage.setItem(KEEP_MONTH_KEY, keepToggle.checked ? 'true' : 'false');
+      });
+
+      const confirmPref = localStorage.getItem(CONFIRM_SCAN_KEY);
+      const confirmToggle = document.getElementById('toggle-confirm-scan');
+      confirmToggle.checked = confirmPref === null ? true : confirmPref === 'true';
+      confirmToggle.addEventListener('change', () => {
+        localStorage.setItem(CONFIRM_SCAN_KEY, confirmToggle.checked ? 'true' : 'false');
+      });
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          state.items = [];
+          state.history = [];
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          state.items = parsed;
+          state.history = [];
+        } else if (parsed && typeof parsed === 'object') {
+          state.items = Array.isArray(parsed.items) ? parsed.items : [];
+          state.history = Array.isArray(parsed.history) ? parsed.history : [];
+        }
+      } catch (err) {
+        console.error('Erro ao carregar dados:', err);
+        state.items = [];
+        state.history = [];
+      }
+    }
+
+    function saveData() {
+      try {
+        const payload = {
+          app: 'FarmaValidade_OTC',
+          version: 2,
+          updatedAt: new Date().toISOString(),
+          items: state.items,
+          history: state.history
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (err) {
+        showToast('Erro ao salvar no navegador (verifique espaço livre).', 'error');
+      }
+    }
+
+    /* =====================================================================
+       EXACT 25th-OF-MONTH OTC CYCLE ENGINE
+       - Cycle base M opens on day 25 of M:
+         * If today >= 25: M = current year/month
+         * If today < 25:  M = previous year/month
+       - Overdue/Urgent: expiry <= M+1
+       - Withdraw (RED): expiry === M+2 (On 25/11/2026 -> 01/2027)
+       - Eligible (BLUE): M+3, M+4, M+5 (On 25/11/2026 -> 02/2027..04/2027)
+       - Newly opened month: M+5
+       - Future: expiry >= M+6
+       ===================================================================== */
+    function addMonths(year, month1to12, delta) {
+      const total = (year * 12 + (month1to12 - 1)) + delta;
+      const y = Math.floor(total / 12);
+      const m = (total % 12) + 1;
+      const mm = String(m).padStart(2, '0');
+      const yy = String(y).slice(-2);
+      return {
+        year: y,
+        month: m,
+        ym: `${y}-${mm}`,
+        label: `${mm}/${y}`,
+        short: `${mm}/${yy}`
+      };
+    }
+
+    function parseExpiryToYM(expiryStr) {
+      if (!expiryStr || !/^(0[1-9]|1[0-2])\/20\d{2}$/.test(expiryStr)) return null;
+      const [mm, yyyy] = expiryStr.split('/');
+      return `${yyyy}-${mm}`;
+    }
+
+    function getCycleInfo() {
+      const now = new Date();
+      const ty = now.getFullYear();
+      const tm = now.getMonth() + 1;
+      const td = now.getDate();
+
+      const currentBase = td >= 25 ? addMonths(ty, tm, 0) : addMonths(ty, tm, -1);
+      const next25Base = td >= 25 ? addMonths(ty, tm, 1) : addMonths(ty, tm, 0);
+
+      let activeBase = currentBase;
+      if (state.cycleMode === 'next25') {
+        activeBase = next25Base;
+      } else if (state.cycleMode === 'custom' && state.customCycleYM) {
+        const [cy, cm] = state.customCycleYM.split('-').map(Number);
+        activeBase = addMonths(cy, cm, 0);
+      }
+
+      const urgentMax = addMonths(activeBase.year, activeBase.month, 1);    // M+1
+      const withdrawMonth = addMonths(activeBase.year, activeBase.month, 2); // M+2
+      const elig1 = addMonths(activeBase.year, activeBase.month, 3);        // M+3
+      const elig2 = addMonths(activeBase.year, activeBase.month, 4);        // M+4
+      const elig3 = addMonths(activeBase.year, activeBase.month, 5);        // M+5
+
+      const next25Date = td < 25 ? new Date(ty, tm - 1, 25) : new Date(ty, tm, 25);
+      const todayStart = new Date(ty, tm - 1, td);
+      const daysToNext25 = Math.round((next25Date - todayStart) / 86400000);
+
+      return {
+        now,
+        currentBase,
+        next25Base,
+        activeBase,
+        urgentMax,
+        withdrawMonth,
+        eligibleMonths: [elig1, elig2, elig3],
+        newestMonth: elig3,
+        daysToNext25
+      };
+    }
+
+    function classifyExpiry(expiryStr, info = getCycleInfo()) {
+      const ym = parseExpiryToYM(expiryStr);
+      if (!ym) return 'invalid';
+      if (ym <= info.urgentMax.ym) return 'overdue';
+      if (ym === info.withdrawMonth.ym) return 'withdraw';
+      if (ym >= info.eligibleMonths[0].ym && ym <= info.newestMonth.ym) return 'eligible';
+      return 'future';
+    }
+
+    function initCycleSelect() {
+      const info = getCycleInfo();
+      const sel = document.getElementById('cycle-ref-select');
+      const opts = [];
+      for (let d = -6; d <= 12; d++) {
+        const m = addMonths(info.currentBase.year, info.currentBase.month, d);
+        opts.push(`<option value="${m.ym}">Ref: 25/${m.label}</option>`);
+      }
+      sel.innerHTML = opts.join('');
+      sel.value = info.activeBase.ym;
+    }
+
+    function toggleNextCyclePreview() {
+      state.cycleMode = state.cycleMode === 'next25' ? 'today' : 'next25';
+      const info = getCycleInfo();
+      document.getElementById('cycle-ref-select').value = info.activeBase.ym;
+      renderAll();
+    }
+
+    function onChangeCycleSelect(ym) {
+      const info = getCycleInfo();
+      state.customCycleYM = ym;
+      state.cycleMode = ym === info.currentBase.ym ? 'today' : (ym === info.next25Base.ym ? 'next25' : 'custom');
+      renderAll();
+    }
+
+    /* =====================================================================
+       GS1 MODULO-10 CHECK-DIGIT VALIDATION (EAN-8, UPC-A, EAN-13)
+       Standard weight 3 from the rightmost data digit going left.
+       ===================================================================== */
+    function isValidGS1Barcode(raw) {
+      if (typeof raw !== 'string') return false;
+      const code = raw.trim();
+      if (!/^\d+$/.test(code)) return false;
+      if (code.length !== 8 && code.length !== 12 && code.length !== 13) return false;
+
+      const checkDigit = Number(code[code.length - 1]);
+      let sum = 0;
+      let weight = 3;
+      for (let i = code.length - 2; i >= 0; i--) {
+        sum += Number(code[i]) * weight;
+        weight = weight === 3 ? 1 : 3;
+      }
+      const computed = (10 - (sum % 10)) % 10;
+      return computed === checkDigit;
+    }
+
+    function formatBarcodeDisplay(code) {
+      const c = String(code || '').replace(/\D/g, '');
+      if (c.length === 13) return `${c.slice(0, 3)} ${c.slice(3, 8)} ${c.slice(8, 12)} ${c.slice(12)}`;
+      if (c.length === 12) return `${c.slice(0, 1)} ${c.slice(1, 6)} ${c.slice(6, 11)} ${c.slice(11)}`;
+      if (c.length === 8) return `${c.slice(0, 4)} ${c.slice(4)}`;
+      return c;
+    }
+
+    /* =====================================================================
+       FULLSCREEN HYBRID BARCODE SCANNER
+       ===================================================================== */
+    async function openScannerModal() {
+      const modal = document.getElementById('scanner-modal');
+      modal.classList.add('open');
+      document.body.classList.add('modal-open');
+
+      scannerOpen = true;
+      scannerPaused = false;
+      pendingConfirmedEan = '';
+      consensusHistory = [];
+      torchOn = false;
+      zoomIndex = 0;
+
+      document.getElementById('scanner-confirm-card').classList.add('hidden');
+      document.getElementById('scanner-dock-idle').classList.remove('hidden');
+      document.getElementById('scanner-error-banner').classList.add('hidden');
+      document.getElementById('scanner-scan-line').classList.remove('hidden');
+      setScannerStatus('Centralize as barras na faixa', false, false);
+
+      // Select best engine
+      scannerEngine = await detectBestEngine();
+      updateEngineTag();
+
+      // Request camera stream
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showScannerError('Câmera não disponível neste contexto. Abra o app via HTTPS ou localhost, ou use "Foto / Galeria" / "Digitar manual".');
+        return;
+      }
+
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920, min: 1280 },
+            height: { ideal: 1080, min: 720 }
+          },
+          audio: false
+        });
+
+        const video = document.getElementById('scanner-video');
+        video.srcObject = scanStream;
+        await video.play();
+
+        scanTrack = scanStream.getVideoTracks()[0] || null;
+        if (scanTrack) {
+          // Try continuous autofocus
+          try {
+            await scanTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+          } catch (_) { /* unsupported on some devices */ }
+
+          setupCameraCapabilities(scanTrack);
+        }
+
+        if (scannerEngine === 'none') {
+          showScannerError('Leitor ao vivo indisponível (offline ou biblioteca não carregada). Use "Foto / Galeria" ou digite o código manualmente.');
+          return;
+        }
+
+        startScanLoop();
+      } catch (err) {
+        console.error('Camera start error:', err);
+        showScannerError('Não foi possível abrir a câmera. Verifique a permissão no navegador e se está acessando via HTTPS.');
+      }
+    }
+
+    async function detectBestEngine() {
+      // 1) Preferred: Native BarcodeDetector with EAN-13 support (Chrome Android / ML Kit)
+      if ('BarcodeDetector' in window) {
+        try {
+          const formats = await window.BarcodeDetector.getSupportedFormats();
+          if (Array.isArray(formats) && formats.includes('ean_13')) {
+            const desired = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(f => formats.includes(f));
+            nativeDetector = new window.BarcodeDetector({ formats: desired });
+            return 'native';
+          }
+        } catch (err) {
+          console.warn('BarcodeDetector check failed:', err);
+        }
+      }
+
+      // 2) Fallback: ZXing MultiFormatReader locked strictly to 1D retail formats
+      if (window.ZXing && window.ZXing.MultiFormatReader) {
+        try {
+          const hints = new Map();
+          hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+            window.ZXing.BarcodeFormat.EAN_13,
+            window.ZXing.BarcodeFormat.EAN_8,
+            window.ZXing.BarcodeFormat.UPC_A,
+            window.ZXing.BarcodeFormat.UPC_E
+          ]);
+          hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+          zxingReader = new window.ZXing.MultiFormatReader();
+          zxingReader.setHints(hints);
+          return 'zxing';
+        } catch (err) {
+          console.warn('ZXing init failed:', err);
+        }
+      }
+
+      return 'none';
+    }
+
+    function updateEngineTag() {
+      const el = document.getElementById('scanner-engine-tag');
+      if (scannerEngine === 'native') {
+        el.textContent = 'Motor: ML Kit Nativo (EAN-13 / EAN-8 / UPC) • Consenso 3x';
+      } else if (scannerEngine === 'zxing') {
+        el.textContent = 'Motor: ZXing 1D (EAN-13 / EAN-8 / UPC) • Consenso 2x';
+      } else {
+        el.textContent = 'Modo foto / manual ativo';
+      }
+    }
+
+    function setupCameraCapabilities(track) {
+      const torchBtn = document.getElementById('btn-cam-torch');
+      const zoomBtn = document.getElementById('btn-cam-zoom');
+      torchBtn.classList.add('hidden');
+      zoomBtn.classList.add('hidden');
+      torchBtn.classList.remove('active');
+      zoomCaps = null;
+
+      try {
+        const caps = typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+        if (!caps) return;
+
+        if (caps.torch) {
+          torchBtn.classList.remove('hidden');
+        }
+
+        if (caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+          zoomCaps = caps.zoom;
+          zoomLevels = [1, 1.5, 2].filter(z => z >= caps.zoom.min && z <= caps.zoom.max);
+          if (zoomLevels.length > 1) {
+            zoomBtn.classList.remove('hidden');
+            zoomBtn.textContent = `${zoomLevels[0]}x`;
+          }
+        }
+      } catch (err) {
+        console.warn('Capabilities error:', err);
+      }
+    }
+
+    async function toggleTorch() {
+      if (!scanTrack) return;
+      torchOn = !torchOn;
+      try {
+        await scanTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
+        document.getElementById('btn-cam-torch').classList.toggle('active', torchOn);
+      } catch (err) {
+        torchOn = false;
+        showToast('Lanterna não suportada neste aparelho.', 'info');
+      }
+    }
+
+    async function cycleZoom() {
+      if (!scanTrack || !zoomCaps || zoomLevels.length <= 1) return;
+      zoomIndex = (zoomIndex + 1) % zoomLevels.length;
+      const level = zoomLevels[zoomIndex];
+      try {
+        await scanTrack.applyConstraints({ advanced: [{ zoom: level }] });
+        document.getElementById('btn-cam-zoom').textContent = `${level}x`;
+      } catch (err) {
+        showToast('Zoom não suportado neste modo.', 'info');
+      }
+    }
+
+    function startScanLoop() {
+      stopScanLoop();
+      const intervalMs = scannerEngine === 'native' ? 105 : 140;
+      scanLoopTimer = setInterval(async () => {
+        if (!scannerOpen || scannerPaused) return;
+        const video = document.getElementById('scanner-video');
+        if (!video || video.readyState < 2 || !video.videoWidth) return;
+
+        const cropCanvas = captureAimStripCanvas(video);
+        if (!cropCanvas) return;
+
+        try {
+          let rawCode = null;
+          if (scannerEngine === 'native' && nativeDetector) {
+            const results = await nativeDetector.detect(cropCanvas);
+            if (results && results.length > 0 && results[0].rawValue) {
+              rawCode = results[0].rawValue;
+            }
+          } else if (scannerEngine === 'zxing' && zxingReader) {
+            const ctx = cropCanvas.getContext('2d', { willReadFrequently: true });
+            const imgData = ctx.getImageData(0, 0, cropCanvas.width, cropCanvas.height);
+            const lum = new window.ZXing.RGBLuminanceSource(
+              rgbaToLuminance(imgData.data, cropCanvas.width, cropCanvas.height),
+              cropCanvas.width,
+              cropCanvas.height
+            );
+            const bitmap = new window.ZXing.BinaryBitmap(new window.ZXing.HybridBinarizer(lum));
+            const res = zxingReader.decode(bitmap);
+            if (res && res.getText) {
+              rawCode = res.getText();
+            }
+          }
+
+          if (rawCode && isValidGS1Barcode(rawCode)) {
+            handleConsensusCandidate(rawCode.trim());
+          }
+        } catch (_) {
+          // Normal when no barcode is found in frame
+        }
+      }, intervalMs);
+    }
+
+    function rgbaToLuminance(data, w, h) {
+      const out = new Uint8ClampedArray(w * h);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        out[p] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+      }
+      return out;
+    }
+
+    /**
+     * Maps the EXACT visual horizontal aiming box onto the underlying video frame
+     * (accounting for object-fit: cover cropping) and draws to an offscreen canvas.
+     */
+    function captureAimStripCanvas(video) {
+      const aimBox = document.getElementById('scanner-aim-box');
+      if (!aimBox) return null;
+
+      const vRect = video.getBoundingClientRect();
+      const aRect = aimBox.getBoundingClientRect();
+      if (vRect.width === 0 || vRect.height === 0) return null;
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const scale = Math.max(vRect.width / vw, vRect.height / vh);
+      const renderedW = vw * scale;
+      const renderedH = vh * scale;
+      const offsetX = (renderedW - vRect.width) / 2;
+      const offsetY = (renderedH - vRect.height) / 2;
+
+      const relX = (aRect.left - vRect.left) + offsetX;
+      const relY = (aRect.top - vRect.top) + offsetY;
+
+      // Slight margin around the aiming strip so quiet zones of EAN barcodes are preserved
+      const padX = aRect.width * 0.06;
+      const padY = aRect.height * 0.14;
+
+      const sx = Math.max(0, Math.floor((relX - padX) / scale));
+      const sy = Math.max(0, Math.floor((relY - padY) / scale));
+      const sw = Math.min(vw - sx, Math.floor((aRect.width + padX * 2) / scale));
+      const sh = Math.min(vh - sy, Math.floor((aRect.height + padY * 2) / scale));
+      if (sw < 40 || sh < 20) return null;
+
+      const canvas = document.getElementById('scanner-crop-canvas');
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+      return canvas;
+    }
+
+    function handleConsensusCandidate(code) {
+      const now = Date.now();
+      const requiredCount = scannerEngine === 'native' ? 3 : 2;
+      const windowMs = scannerEngine === 'native' ? 1500 : 2200;
+
+      consensusHistory.push({ code, ts: now });
+      consensusHistory = consensusHistory.filter(entry => now - entry.ts <= windowMs);
+
+      const matches = consensusHistory.filter(entry => entry.code === code).length;
+      if (matches < requiredCount) {
+        setScannerStatus(`Validando leitura (${matches}/${requiredCount})...`, true, false);
+        return;
+      }
+
+      // Locked!
+      consensusHistory = [];
+      scannerPaused = true;
+      setScannerStatus('Código confirmado!', false, true);
+      document.getElementById('scanner-scan-line').classList.add('hidden');
+      playBeep();
+      if (navigator.vibrate) navigator.vibrate(80);
+
+      const mustConfirm = document.getElementById('toggle-confirm-scan').checked;
+      if (!mustConfirm) {
+        applyScannedBarcode(code);
+        closeScannerModal();
+        showToast(`Código lido: ${code}`, 'success');
+        return;
+      }
+
+      pendingConfirmedEan = code;
+      const existing = findProductByBarcode(code);
+      document.getElementById('confirm-ean-text').textContent = formatBarcodeDisplay(code);
+      document.getElementById('confirm-product-name').textContent = existing
+        ? `Produto já cadastrado: ${existing.name}`
+        : 'Produto novo (você poderá digitar o nome se quiser)';
+
+      document.getElementById('scanner-dock-idle').classList.add('hidden');
+      document.getElementById('scanner-confirm-card').classList.remove('hidden');
+    }
+
+    function resumeScanningFromConfirm() {
+      pendingConfirmedEan = '';
+      consensusHistory = [];
+      scannerPaused = false;
+      document.getElementById('scanner-confirm-card').classList.add('hidden');
+      document.getElementById('scanner-dock-idle').classList.remove('hidden');
+      document.getElementById('scanner-scan-line').classList.remove('hidden');
+      setScannerStatus('Centralize as barras na faixa', false, false);
+    }
+
+    function acceptConfirmedBarcode() {
+      if (!pendingConfirmedEan) return;
+      const code = pendingConfirmedEan;
+      applyScannedBarcode(code);
+      closeScannerModal();
+      showToast(`Código aplicado: ${code}`, 'success');
+    }
+
+    function applyScannedBarcode(code) {
+      const eanInput = document.getElementById('input-ean');
+      eanInput.value = code;
+      onEanInput(code);
+      lookupEanNow(false);
+    }
+
+    async function handlePhotoDecode(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+
+      setScannerStatus('Analisando foto...', true, false);
+      try {
+        const imgUrl = URL.createObjectURL(file);
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = imgUrl;
+        });
+        URL.revokeObjectURL(imgUrl);
+
+        let found = null;
+        if ('BarcodeDetector' in window) {
+          try {
+            const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+            const res = await det.detect(img);
+            if (res && res.length > 0 && isValidGS1Barcode(res[0].rawValue)) {
+              found = res[0].rawValue.trim();
+            }
+          } catch (_) {}
+        }
+
+        if (!found && window.ZXing && window.ZXing.MultiFormatReader) {
+          const canvas = document.getElementById('scanner-crop-canvas');
+          const maxDim = 1280;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const lum = new window.ZXing.RGBLuminanceSource(
+            rgbaToLuminance(data.data, canvas.width, canvas.height),
+            canvas.width,
+            canvas.height
+          );
+          const bitmap = new window.ZXing.BinaryBitmap(new window.ZXing.HybridBinarizer(lum));
+          const hints = new Map();
+          hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+            window.ZXing.BarcodeFormat.EAN_13,
+            window.ZXing.BarcodeFormat.EAN_8,
+            window.ZXing.BarcodeFormat.UPC_A,
+            window.ZXing.BarcodeFormat.UPC_E
+          ]);
+          hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+          const reader = new window.ZXing.MultiFormatReader();
+          reader.setHints(hints);
+          const res = reader.decode(bitmap);
+          if (res && res.getText && isValidGS1Barcode(res.getText())) {
+            found = res.getText().trim();
+          }
+        }
+
+        if (found) {
+          playBeep();
+          if (navigator.vibrate) navigator.vibrate(80);
+          scannerPaused = true;
+          pendingConfirmedEan = found;
+          const existing = findProductByBarcode(found);
+          document.getElementById('confirm-ean-text').textContent = formatBarcodeDisplay(found);
+          document.getElementById('confirm-product-name').textContent = existing
+            ? `Produto já cadastrado: ${existing.name}`
+            : 'Produto lido pela foto (GS1 válido)';
+          document.getElementById('scanner-dock-idle').classList.add('hidden');
+          document.getElementById('scanner-confirm-card').classList.remove('hidden');
+          setScannerStatus('Código encontrado na foto!', false, true);
+        } else {
+          setScannerStatus('Não foi possível ler a foto. Tente mais perto e com boa luz.', false, false);
+          showToast('Nenhum código EAN válido encontrado na imagem.', 'error');
+        }
+      } catch (err) {
+        setScannerStatus('Centralize as barras na faixa', false, false);
+        showToast('Erro ao ler a imagem selecionada.', 'error');
+      }
+    }
+
+    function setScannerStatus(text, locking, locked) {
+      const pill = document.getElementById('scanner-status-pill');
+      const box = document.getElementById('scanner-aim-box');
+      pill.textContent = text;
+      pill.classList.toggle('ok', !!locked);
+      box.classList.toggle('locking', !!locking);
+      box.classList.toggle('locked', !!locked);
+    }
+
+    function showScannerError(msg) {
+      const el = document.getElementById('scanner-error-banner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function stopScanLoop() {
+      if (scanLoopTimer) {
+        clearInterval(scanLoopTimer);
+        scanLoopTimer = null;
+      }
+    }
+
+    function stopScannerMedia() {
+      stopScanLoop();
+      if (scanStream) {
+        scanStream.getTracks().forEach(t => {
+          try { t.stop(); } catch (_) {}
+        });
+        scanStream = null;
+      }
+      scanTrack = null;
+      const video = document.getElementById('scanner-video');
+      if (video) video.srcObject = null;
+      torchOn = false;
+    }
+
+    function closeScannerModal() {
+      stopScannerMedia();
+      scannerOpen = false;
+      scannerPaused = false;
+      const modal = document.getElementById('scanner-modal');
+      modal.classList.remove('open');
+      document.body.classList.remove('modal-open');
+    }
+
+    function closeScannerModalAndFocusManual() {
+      closeScannerModal();
+      setTimeout(() => document.getElementById('input-ean').focus(), 80);
+    }
+
+    function playBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1100, ctx.currentTime);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.13);
+      } catch (_) {}
+    }
+
+    /* =====================================================================
+       FORM & PRODUCT LOOKUP
+       ===================================================================== */
+    function findProductByBarcode(code) {
+      const active = state.items.find(i => i.barcode === code);
+      if (active) return active;
+      return state.history.find(i => i.barcode === code) || null;
+    }
+
+    function onEanKeydown(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        lookupEanNow(true);
+      }
+    }
+
+    function onEanInput(raw) {
+      const digits = raw.replace(/\D/g, '');
+      const hint = document.getElementById('ean-valid-hint');
+      if (!digits) {
+        hint.textContent = '8, 12 ou 13 dígitos';
+        hint.style.color = '#64748b';
+        document.getElementById('ean-existing-chip').classList.add('hidden');
+        return;
+      }
+
+      if (digits.length === 8 || digits.length === 12 || digits.length === 13) {
+        if (isValidGS1Barcode(digits)) {
+          hint.textContent = '✓ EAN válido';
+          hint.style.color = '#059669';
+        } else {
+          hint.textContent = 'Dígito verificador incomum';
+          hint.style.color = '#d97706';
+        }
+        lookupEanNow(false);
+      } else {
+        hint.textContent = `${digits.length} dígito(s)`;
+        hint.style.color = '#64748b';
+        document.getElementById('ean-existing-chip').classList.add('hidden');
+      }
+    }
+
+    function lookupEanNow(fromButton) {
+      const code = document.getElementById('input-ean').value.replace(/\D/g, '').trim();
+      const chip = document.getElementById('ean-existing-chip');
+      if (!code) {
+        chip.classList.add('hidden');
+        return;
+      }
+
+      const activeMatches = state.items.filter(i => i.barcode === code);
+      const histMatch = state.history.find(i => i.barcode === code);
+
+      if (activeMatches.length > 0 || histMatch) {
+        const ref = activeMatches[0] || histMatch;
+        if (ref.name && !document.getElementById('input-name').value.trim()) {
+          document.getElementById('input-name').value = ref.name;
+        }
+        chip.classList.remove('hidden');
+        if (activeMatches.length > 0) {
+          const list = activeMatches.map(m => `${m.expiry} (${m.qty} un.)`).join(' • ');
+          chip.innerHTML = `<strong>Já cadastrado: ${escapeHtml(ref.name)}</strong>Validades ativas: ${escapeHtml(list)}`;
+        } else {
+          chip.innerHTML = `<strong>Encontrado no histórico: ${escapeHtml(ref.name)}</strong>Informe a nova validade abaixo.`;
+        }
+      } else {
+        chip.classList.add('hidden');
+        if (fromButton) {
+          showToast('Produto ainda não cadastrado. Selecione a validade e salve!', 'info');
+        }
+      }
+    }
+
+    function onExpiryInput(input) {
+      let digits = input.value.replace(/\D/g, '');
+      if (digits.length >= 2) {
+        let mm = parseInt(digits.slice(0, 2), 10);
+        if (mm === 0) mm = 1;
+        if (mm > 12) mm = 12;
+        const mmStr = String(mm).padStart(2, '0');
+        if (digits.length === 2) {
+          input.value = `${mmStr}/`;
+        } else if (digits.length <= 4) {
+          const tail = digits.slice(2);
+          input.value = tail.length === 2 ? `${mmStr}/20${tail}` : `${mmStr}/${tail}`;
+        } else {
+          input.value = `${mmStr}/${digits.slice(2, 6)}`;
+        }
+      } else {
+        input.value = digits;
+      }
+      syncMonthSelectionUI();
+      updateLiveStatusStrip();
+    }
+
+    function selectQuickMonth(label) {
+      document.getElementById('input-expiry').value = label;
+      syncMonthSelectionUI();
+      updateLiveStatusStrip();
+    }
+
+    function syncMonthSelectionUI() {
+      const val = document.getElementById('input-expiry').value.trim();
+      document.querySelectorAll('.month-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.expiry === val);
+      });
+    }
+
+    function updateLiveStatusStrip() {
+      const strip = document.getElementById('live-status-strip');
+      const exp = document.getElementById('input-expiry').value.trim();
+      const info = getCycleInfo();
+      const cls = classifyExpiry(exp, info);
+
+      if (cls === 'invalid') {
+        strip.className = 'status-strip status-neutral';
+        strip.textContent = 'Selecione ou digite a validade (MM/AAAA) para ver o status no ciclo OTC.';
+      } else if (cls === 'overdue') {
+        strip.className = 'status-strip status-withdraw';
+        strip.textContent = `⚠️ ATRASADO (${exp}) — Retirar urgente das prateleiras!`;
+      } else if (cls === 'withdraw') {
+        strip.className = 'status-strip status-withdraw';
+        strip.textContent = `🚨 VAI PARA RETIRADA (Ciclo 25/${info.activeBase.short})`;
+      } else if (cls === 'eligible') {
+        const isNew = parseExpiryToYM(exp) === info.newestMonth.ym;
+        strip.className = 'status-strip status-eligible';
+        strip.textContent = isNew
+          ? `✅ ELEGÍVEL P/ CADASTRO OTC (Mês novo ${exp}!)`
+          : `✅ ELEGÍVEL P/ CADASTRO OTC (${exp})`;
+      } else {
+        strip.className = 'status-strip status-future';
+        strip.textContent = `⏳ Aguardando próximo dia 25 (${exp})`;
+      }
+    }
+
+    function stepQty(delta) {
+      const el = document.getElementById('input-qty');
+      const cur = parseInt(el.value, 10) || 1;
+      el.value = Math.max(1, cur + delta);
+    }
+
+    function handleSaveProduct(e) {
+      e.preventDefault();
+      const ean = document.getElementById('input-ean').value.replace(/\D/g, '').trim();
+      let expiry = document.getElementById('input-expiry').value.trim();
+      const rawName = document.getElementById('input-name').value.trim();
+      const qty = Math.max(1, parseInt(document.getElementById('input-qty').value, 10) || 1);
+      const lot = document.getElementById('input-lot').value.trim().toUpperCase();
+      const note = document.getElementById('input-note').value.trim();
+
+      if (!ean) {
+        showToast('Bipe ou digite o código de barras (EAN).', 'error');
+        document.getElementById('input-ean').focus();
+        return;
+      }
+
+      if (/^\d{2}\/\d{2}$/.test(expiry)) {
+        const [m, y] = expiry.split('/');
+        expiry = `${m}/20${y}`;
+      }
+      if (!parseExpiryToYM(expiry)) {
+        showToast('Selecione um mês ou digite uma validade MM/AAAA válida.', 'error');
+        document.getElementById('input-expiry').focus();
+        return;
+      }
+
+      const fallbackName = rawName || `Produto ${ean.slice(-4)}`;
+      const existing = state.items.find(i => i.barcode === ean && i.expiry === expiry && (i.lot || '') === lot);
+
+      if (existing) {
+        const prevQty = existing.qty;
+        existing.qty += qty;
+        if (rawName) existing.name = rawName;
+        if (note) existing.note = note;
+        state.lastSavedUndo = { type: 'inc', id: existing.id, prevQty };
+        showToast(`Somado! ${existing.name} (${expiry}) → ${existing.qty} un.`, 'success', () => undoLastSave());
+      } else {
+        const item = {
+          id: 'it-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          barcode: ean,
+          name: fallbackName,
+          expiry,
+          qty,
+          lot,
+          note,
+          createdAt: new Date().toISOString()
+        };
+        state.items.unshift(item);
+        state.lastSavedUndo = { type: 'new', id: item.id };
+        showToast(`Salvo: ${item.name} (${expiry})`, 'success', () => undoLastSave());
+      }
+
+      saveData();
+      renderAll();
+
+      // Reset form cleanly (keeping month if user checked the toggle)
+      document.getElementById('input-ean').value = '';
+      document.getElementById('input-name').value = '';
+      document.getElementById('input-qty').value = '1';
+      document.getElementById('input-lot').value = '';
+      document.getElementById('input-note').value = '';
+      document.getElementById('ean-existing-chip').classList.add('hidden');
+      document.getElementById('ean-valid-hint').textContent = '8, 12 ou 13 dígitos';
+      document.getElementById('ean-valid-hint').style.color = '#64748b';
+
+      const keepMonth = document.getElementById('toggle-keep-month').checked;
+      if (!keepMonth) {
+        document.getElementById('input-expiry').value = '';
+      }
+      syncMonthSelectionUI();
+      updateLiveStatusStrip();
+      document.getElementById('input-ean').focus();
+    }
+
+    function undoLastSave() {
+      const undo = state.lastSavedUndo;
+      if (!undo) return;
+      if (undo.type === 'new') {
+        state.items = state.items.filter(i => i.id !== undo.id);
+      } else if (undo.type === 'inc') {
+        const it = state.items.find(i => i.id === undo.id);
+        if (it) it.qty = undo.prevQty;
+      }
+      state.lastSavedUndo = null;
+      saveData();
+      renderAll();
+      showToast('Último registro desfeito.', 'info');
+    }
+
+    function jumpToBiparMonth(expiryLabel) {
+      const info = getCycleInfo();
+      switchTab('bipar');
+      selectQuickMonth(expiryLabel || info.newestMonth.label);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function prefillNewExpiryForEan(barcode, name) {
+      switchTab('bipar');
+      document.getElementById('input-ean').value = barcode;
+      document.getElementById('input-name').value = name;
+      onEanInput(barcode);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    /* =====================================================================
+       RENDERING
+       ===================================================================== */
+    function renderAll() {
+      const info = getCycleInfo();
+
+      // Header date
+      document.getElementById('header-date').textContent =
+        info.now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+      // Cycle card
+      document.getElementById('cycle-badge-label').textContent = `Ciclo: 25/${info.activeBase.label}`;
+      document.getElementById('cycle-countdown').textContent =
+        info.daysToNext25 === 0
+          ? 'Hoje abre novo ciclo!'
+          : `Próximo dia 25 em ${info.daysToNext25} dia(s)`;
+
+      const nextBtn = document.getElementById('btn-preview-next25');
+      nextBtn.classList.toggle('active', state.cycleMode === 'next25');
+      document.getElementById('btn-preview-next25-text').textContent =
+        state.cycleMode === 'next25'
+          ? 'Voltar ao ciclo atual'
+          : `Próximo ciclo (25/${info.next25Base.label})`;
+
+      document.getElementById('cycle-pills-row').innerHTML = `
+        <span class="pill-info pill-red">Recolher: ${info.withdrawMonth.label}</span>
+        ${info.eligibleMonths.map((m, i) => `
+          <span class="pill-info ${i === 2 ? 'pill-blue-new' : 'pill-blue'}">${i === 2 ? '★ ' : ''}${m.label}</span>
+        `).join('')}
+      `;
+
+      // Quick 1-tap month selector (Red M+2 + 3 Blue M+3..M+5)
+      document.getElementById('quick-month-grid').innerHTML = `
+        <button type="button" class="month-btn month-btn-red" data-expiry="${info.withdrawMonth.label}" onclick="selectQuickMonth('${info.withdrawMonth.label}')">
+          <span>${info.withdrawMonth.short}</span>
+          <span class="month-btn-tag">Retirar</span>
+        </button>
+        ${info.eligibleMonths.map((m, i) => `
+          <button type="button" class="month-btn month-btn-blue" data-expiry="${m.label}" onclick="selectQuickMonth('${m.label}')">
+            ${i === 2 ? '<span class="badge-new-dot">Novo</span>' : ''}
+            <span>${m.short}</span>
+            <span class="month-btn-tag">Elegível</span>
+          </button>
+        `).join('')}
+      `;
+      syncMonthSelectionUI();
+      updateLiveStatusStrip();
+
+      // Classify all active items
+      const withdrawItems = state.items.filter(i => {
+        const c = classifyExpiry(i.expiry, info);
+        return c === 'overdue' || c === 'withdraw';
+      });
+      const eligibleItems = state.items.filter(i => classifyExpiry(i.expiry, info) === 'eligible');
+
+      // Badges
+      const badgeRet = document.getElementById('badge-retirar');
+      badgeRet.textContent = withdrawItems.length;
+      badgeRet.classList.toggle('hidden', withdrawItems.length === 0);
+
+      const badgeEli = document.getElementById('badge-elegiveis');
+      badgeEli.textContent = eligibleItems.length;
+      badgeEli.classList.toggle('hidden', eligibleItems.length === 0);
+
+      // Render panels
+      renderRecentThree(info);
+      renderRetirar(withdrawItems, info);
+      renderElegiveis(eligibleItems, info);
+      renderEstoque(info);
+      renderHistorico();
+    }
+
+    function renderRecentThree(info) {
+      document.getElementById('total-stock-mini').textContent = `${state.items.length} lote(s) ativo(s)`;
+      const host = document.getElementById('recent-three-list');
+      const recent = state.items.slice(0, 3);
+      if (recent.length === 0) {
+        host.innerHTML = `<p class="muted-sm" style="text-align:center; padding:8px 0;">Nenhum produto cadastrado ainda. Use o botão acima para bipar.</p>`;
+        return;
+      }
+      host.innerHTML = recent.map(item => {
+        const c = classifyExpiry(item.expiry, info);
+        const tagCls = (c === 'overdue' || c === 'withdraw') ? 'tag-red' : (c === 'eligible' ? 'tag-blue' : 'tag-green');
+        return `
+          <div class="item-card">
+            <div class="item-info">
+              <p class="item-name">${escapeHtml(item.name)}</p>
+              <div class="item-meta">
+                <span class="tag-expiry ${tagCls}">${item.expiry}</span>
+                <span class="mono">${escapeHtml(item.barcode)}</span>
+                <span>• ${item.qty} un.</span>
+              </div>
+            </div>
+            <div class="item-actions">
+              <button type="button" class="icon-btn" onclick="openEditItemDialog('${item.id}')" aria-label="Editar">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+              </button>
+              <button type="button" class="icon-btn" onclick="promptDeleteItem('${item.id}')" aria-label="Excluir">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRetirar(items, info) {
+      document.getElementById('retirar-subtitle').textContent =
+        `Produtos OTC com validade até ${info.withdrawMonth.label} (atrasados + ciclo atual)`;
+      const btnAll = document.getElementById('btn-withdraw-all');
+      btnAll.classList.toggle('hidden', items.length === 0);
+      btnAll.textContent = `Retirar Todos (${items.length})`;
+
+      const host = document.getElementById('retirar-content');
+      if (items.length === 0) {
+        host.innerHTML = `
+          <div class="empty-box">
+            <h3>Tudo em dia!</h3>
+            <p>Nenhum produto OTC vencendo até ${info.withdrawMonth.label} pendente de retirada.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const overdue = items.filter(i => classifyExpiry(i.expiry, info) === 'overdue');
+      const current = items.filter(i => classifyExpiry(i.expiry, info) === 'withdraw');
+
+      const cardHtml = (item, isOverdue) => `
+        <div class="item-card ${isOverdue ? 'urgent' : 'cycle-out'}">
+          <div class="item-info">
+            <p class="item-name">${escapeHtml(item.name)}</p>
+            <div class="item-meta">
+              <span class="tag-expiry tag-red">${isOverdue ? 'ATRASADO' : 'RECOLHER'} • ${item.expiry}</span>
+              <span class="mono">${escapeHtml(item.barcode)}</span>
+              <span>• ${item.qty} un.</span>
+              ${item.lot ? `<span>• Lote ${escapeHtml(item.lot)}</span>` : ''}
+            </div>
+          </div>
+          <div class="item-actions">
+            <button type="button" class="btn-sm btn-sm-danger" onclick="withdrawSingleItem('${item.id}')">Retirar</button>
+          </div>
+        </div>
+      `;
+
+      let html = '';
+      if (overdue.length > 0) {
+        html += `<div class="group-label" style="color:#b91c1c;">Atrasados (${overdue.length})</div>`;
+        html += overdue.map(i => cardHtml(i, true)).join('');
+      }
+      if (current.length > 0) {
+        html += `<div class="group-label" style="color:#dc2626;">Ciclo Atual — ${info.withdrawMonth.label} (${current.length})</div>`;
+        html += current.map(i => cardHtml(i, false)).join('');
+      }
+      host.innerHTML = html;
+    }
+
+    function renderElegiveis(eligibleItems, info) {
+      document.getElementById('elegiveis-subtitle').textContent =
+        `Janela OTC liberada: ${info.eligibleMonths[0].label} até ${info.newestMonth.label}`;
+      const jumpBtn = document.getElementById('btn-jump-new-month');
+      jumpBtn.textContent = `+ Bipar ${info.newestMonth.label}`;
+      jumpBtn.onclick = () => jumpToBiparMonth(info.newestMonth.label);
+
+      const host = document.getElementById('elegiveis-content');
+      host.innerHTML = info.eligibleMonths.map((m, idx) => {
+        const isNewest = idx === 2;
+        const list = eligibleItems.filter(i => parseExpiryToYM(i.expiry) === m.ym);
+
+        if (list.length === 0) {
+          return `
+            <div class="card" style="border-color:${isNewest ? '#f59e0b' : 'var(--slate-200)'};">
+              <div class="section-header-bar">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="pill-info ${isNewest ? 'pill-blue-new' : 'pill-blue'}">${m.label}</span>
+                  ${isNewest ? '<span class="tag-expiry tag-amber">Mês novo</span>' : ''}
+                </div>
+                <button type="button" class="btn-sm btn-sm-blue" onclick="jumpToBiparMonth('${m.label}')">
+                  Bipar para ${m.label}
+                </button>
+              </div>
+              <p class="muted-sm" style="margin-top:8px;">
+                ${isNewest ? 'Atenção: nenhum produto cadastrado para o mês recém-liberado ainda.' : 'Nenhum produto registrado para este mês.'}
+              </p>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="card" style="display:flex; flex-direction:column; gap:8px; border-color:${isNewest ? '#f59e0b' : 'var(--slate-200)'};">
+            <div class="section-header-bar">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="pill-info ${isNewest ? 'pill-blue-new' : 'pill-blue'}">${m.label}</span>
+                <span class="muted-sm">${list.length} lote(s)</span>
+                ${isNewest ? '<span class="tag-expiry tag-amber">Mês novo</span>' : ''}
+              </div>
+              <button type="button" class="btn-sm" onclick="jumpToBiparMonth('${m.label}')">+ Bipar</button>
+            </div>
+            ${list.map(item => `
+              <div class="item-card eligible">
+                <div class="item-info">
+                  <p class="item-name">${escapeHtml(item.name)}</p>
+                  <div class="item-meta">
+                    <span class="mono">${escapeHtml(item.barcode)}</span>
+                    <span>• ${item.qty} un.</span>
+                    ${item.lot ? `<span>• Lote ${escapeHtml(item.lot)}</span>` : ''}
+                  </div>
+                </div>
+                <button type="button" class="icon-btn" onclick="openEditItemDialog('${item.id}')" aria-label="Editar">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setEstoqueFilter(f) {
+      state.estoqueFilter = f;
+      document.querySelectorAll('#estoque-filters .filter-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filter === f);
+      });
+      renderEstoque();
+    }
+
+    function renderEstoque(info = getCycleInfo()) {
+      const search = (document.getElementById('estoque-search').value || '').toLowerCase().trim();
+      const host = document.getElementById('estoque-content');
+
+      const map = new Map();
+      state.items.forEach(item => {
+        const cls = classifyExpiry(item.expiry, info);
+        if (state.estoqueFilter === 'retirar' && cls !== 'overdue' && cls !== 'withdraw') return;
+        if (state.estoqueFilter === 'elegiveis' && cls !== 'eligible') return;
+        if (state.estoqueFilter === 'futuros' && cls !== 'future') return;
+
+        const okSearch = !search ||
+          item.name.toLowerCase().includes(search) ||
+          item.barcode.includes(search) ||
+          item.expiry.includes(search);
+        if (!okSearch) return;
+
+        if (!map.has(item.barcode)) {
+          map.set(item.barcode, { barcode: item.barcode, name: item.name, lots: [] });
+        }
+        map.get(item.barcode).lots.push(item);
+      });
+
+      const groups = Array.from(map.values());
+      document.getElementById('estoque-summary').textContent = `${groups.length} produto(s)`;
+
+      if (groups.length === 0) {
+        host.innerHTML = `
+          <div class="empty-box">
+            <h3>Nenhum produto encontrado</h3>
+            <p>Tente outro filtro ou cadastre um produto na aba Bipar.</p>
+          </div>
+        `;
+        return;
+      }
+
+      host.innerHTML = groups.map(g => {
+        g.lots.sort((a, b) => (parseExpiryToYM(a.expiry) || '').localeCompare(parseExpiryToYM(b.expiry) || ''));
+        const totalQty = g.lots.reduce((acc, l) => acc + l.qty, 0);
+        return `
+          <div class="ean-group-card">
+            <div class="ean-group-head">
+              <div style="min-width:0;">
+                <span class="mono" style="font-size:0.74rem; color:var(--slate-500); font-weight:700;">EAN: ${escapeHtml(g.barcode)}</span>
+                <h3 style="margin:2px 0 0; font-size:0.96rem; font-weight:800; color:var(--slate-900);">${escapeHtml(g.name)}</h3>
+              </div>
+              <button type="button" class="btn-sm btn-sm-emerald" onclick="prefillNewExpiryForEan('${escapeAttr(g.barcode)}', '${escapeAttr(g.name)}')">
+                + Validade
+              </button>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              ${g.lots.map(lot => {
+                const c = classifyExpiry(lot.expiry, info);
+                const rowCls = (c === 'overdue' || c === 'withdraw') ? 'lot-red' : (c === 'eligible' ? 'lot-blue' : 'lot-green');
+                const label = c === 'overdue' ? 'Atrasado' : (c === 'withdraw' ? 'Retirar' : (c === 'eligible' ? 'Elegível' : 'Futuro'));
+                return `
+                  <div class="lot-row ${rowCls}">
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:0.82rem;">
+                      <strong>${lot.expiry}</strong>
+                      <span style="font-size:0.72rem; font-weight:700; opacity:0.85;">${label}</span>
+                      <span>• ${lot.qty} un.</span>
+                    </div>
+                    <div class="item-actions">
+                      <button type="button" class="icon-btn" style="width:32px; height:32px;" onclick="openEditItemDialog('${lot.id}')" aria-label="Editar">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                      </button>
+                      <button type="button" class="icon-btn" style="width:32px; height:32px;" onclick="promptDeleteItem('${lot.id}')" aria-label="Excluir">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <div class="muted-sm" style="text-align:right; font-weight:700;">Total: ${totalQty} un.</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderHistorico() {
+      document.getElementById('historico-count').textContent = `${state.history.length} item(ns)`;
+      const host = document.getElementById('historico-content');
+      if (state.history.length === 0) {
+        host.innerHTML = `<p class="muted-sm" style="text-align:center; padding:12px 0;">Nenhum produto retirado registrado ainda.</p>`;
+        return;
+      }
+      host.innerHTML = state.history.map((item, idx) => {
+        const dt = item.withdrawnAt ? new Date(item.withdrawnAt).toLocaleDateString('pt-BR') : '--';
+        return `
+          <div class="item-card">
+            <div class="item-info">
+              <p class="item-name">${escapeHtml(item.name)}</p>
+              <div class="item-meta">
+                <span>Val: <strong>${item.expiry}</strong></span>
+                <span>• ${item.qty} un.</span>
+                <span>• Retirado em ${dt}</span>
+              </div>
+            </div>
+            <button type="button" class="btn-sm" onclick="restoreHistoryItem(${idx})">Restaurar</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =====================================================================
+       ACTIONS: WITHDRAW, EDIT, DELETE, RESTORE
+       ===================================================================== */
+    function withdrawSingleItem(id) {
+      const idx = state.items.findIndex(i => i.id === id);
+      if (idx === -1) return;
+      const [removed] = state.items.splice(idx, 1);
+      state.history.unshift({ ...removed, withdrawnAt: new Date().toISOString() });
+      saveData();
+      renderAll();
+      showToast(`Retirado: ${removed.name} (${removed.expiry})`, 'success');
+    }
+
+    function promptWithdrawAll() {
+      const info = getCycleInfo();
+      const targets = state.items.filter(i => {
+        const c = classifyExpiry(i.expiry, info);
+        return c === 'overdue' || c === 'withdraw';
+      });
+      if (targets.length === 0) return;
+
+      openDialog(
+        'Retirar Todos',
+        `Confirmar a retirada de <strong>${targets.length} lote(s)</strong> com validade até <strong>${info.withdrawMonth.label}</strong>?`,
+        'Retirar Todos',
+        '#dc2626',
+        () => {
+          const ids = new Set(targets.map(t => t.id));
+          const nowIso = new Date().toISOString();
+          const keep = [];
+          state.items.forEach(item => {
+            if (ids.has(item.id)) state.history.unshift({ ...item, withdrawnAt: nowIso });
+            else keep.push(item);
+          });
+          state.items = keep;
+          saveData();
+          closeDialog();
+          renderAll();
+          showToast(`${targets.length} lote(s) movidos para o Histórico!`, 'success');
+        }
+      );
+    }
+
+    function restoreHistoryItem(index) {
+      const entry = state.history[index];
+      if (!entry) return;
+      state.history.splice(index, 1);
+      const { withdrawnAt, ...restored } = entry;
+      state.items.unshift(restored);
+      saveData();
+      renderAll();
+      showToast(`Restaurado: ${restored.name}`, 'info');
+    }
+
+    function promptDeleteItem(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      openDialog(
+        'Excluir registro',
+        `Deseja excluir <strong>${escapeHtml(item.name)}</strong> (val. ${item.expiry}) sem enviar ao histórico?`,
+        'Excluir',
+        '#dc2626',
+        () => {
+          state.items = state.items.filter(i => i.id !== id);
+          saveData();
+          closeDialog();
+          renderAll();
+          showToast('Registro excluído.', 'info');
+        }
+      );
+    }
+
+    function openEditItemDialog(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      const body = `
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top:4px;">
+          <div>
+            <label class="field-label" style="margin-bottom:4px;">Nome</label>
+            <input type="text" id="dlg-edit-name" class="text-input" value="${escapeAttr(item.name)}" />
+          </div>
+          <div>
+            <label class="field-label" style="margin-bottom:4px;">Quantidade</label>
+            <input type="number" id="dlg-edit-qty" class="text-input" value="${item.qty}" min="1" max="9999" />
+          </div>
+        </div>
+      `;
+      openDialog('Editar produto', body, 'Salvar', '#047857', () => {
+        const newName = document.getElementById('dlg-edit-name').value.trim();
+        const newQty = Math.max(1, parseInt(document.getElementById('dlg-edit-qty').value, 10) || 1);
+        if (newName) item.name = newName;
+        item.qty = newQty;
+        saveData();
+        closeDialog();
+        renderAll();
+        showToast('Produto atualizado!', 'success');
+      });
+    }
+
+    function promptClearAllData() {
+      openDialog(
+        'Limpar todos os dados',
+        'Isso apagará <strong>todo o estoque e histórico</strong> salvos neste navegador. Deseja continuar?',
+        'Apagar Tudo',
+        '#b91c1c',
+        () => {
+          state.items = [];
+          state.history = [];
+          saveData();
+          closeDialog();
+          renderAll();
+          showToast('Todos os dados foram apagados.', 'info');
+        }
+      );
+    }
+
+    /* =====================================================================
+       EXPORT / IMPORT (CSV & FLEXIBLE JSON)
+       ===================================================================== */
+    function exportCSV() {
+      const info = getCycleInfo();
+      const headers = ['Status', 'EAN', 'Produto', 'Validade', 'Quantidade', 'Lote', 'Observacao'];
+      const rows = state.items.map(i => {
+        const c = classifyExpiry(i.expiry, info);
+        const st = c === 'overdue' ? 'ATRASADO' : (c === 'withdraw' ? 'RECOLHER' : (c === 'eligible' ? 'ELEGIVEL_OTC' : 'FUTURO'));
+        return [
+          st,
+          `"${i.barcode}"`,
+          `"${(i.name || '').replace(/"/g, '""')}"`,
+          i.expiry,
+          i.qty,
+          `"${(i.lot || '').replace(/"/g, '""')}"`,
+          `"${(i.note || '').replace(/"/g, '""')}"`
+        ].join(';');
+      });
+      const blob = new Blob(['\uFEFF' + [headers.join(';'), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      downloadBlob(blob, `FarmaValidade_OTC_${info.activeBase.ym}.csv`);
+      showToast('CSV exportado!', 'success');
+    }
+
+    function exportJSON() {
+      const payload = {
+        app: 'FarmaValidade_OTC',
+        exportedAt: new Date().toISOString(),
+        items: state.items,
+        history: state.history
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      downloadBlob(blob, `FarmaValidade_OTC_Backup_${new Date().toISOString().slice(0, 10)}.json`);
+      showToast('Backup JSON baixado!', 'success');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data)) {
+            state.items = data;
+            state.history = [];
+          } else if (data && Array.isArray(data.items)) {
+            state.items = data.items;
+            state.history = Array.isArray(data.history) ? data.history : [];
+          } else {
+            throw new Error('Estrutura inválida');
+          }
+          saveData();
+          renderAll();
+          showToast(`Backup restaurado: ${state.items.length} lote(s)!`, 'success');
+        } catch (err) {
+          showToast('Arquivo JSON inválido.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    /* =====================================================================
+       NAVIGATION, DIALOG, TOAST & ESCAPING
+       ===================================================================== */
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(`panel-${tab}`).classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+      });
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+
+    function openDialog(title, bodyHtml, confirmLabel, confirmBg, onConfirm) {
+      document.getElementById('dialog-title').textContent = title;
+      document.getElementById('dialog-body').innerHTML = bodyHtml;
+      const actions = document.getElementById('dialog-actions');
+      actions.innerHTML = '';
+
+      const btnCancel = document.createElement('button');
+      btnCancel.type = 'button';
+      btnCancel.className = 'btn-sm';
+      btnCancel.textContent = 'Cancelar';
+      btnCancel.onclick = closeDialog;
+
+      const btnOk = document.createElement('button');
+      btnOk.type = 'button';
+      btnOk.className = 'btn-sm';
+      btnOk.style.background = confirmBg;
+      btnOk.style.borderColor = confirmBg;
+      btnOk.style.color = '#ffffff';
+      btnOk.textContent = confirmLabel;
+      btnOk.onclick = onConfirm;
+
+      actions.appendChild(btnCancel);
+      actions.appendChild(btnOk);
+      document.getElementById('dialog-backdrop').classList.add('open');
+    }
+
+    function closeDialog() {
+      document.getElementById('dialog-backdrop').classList.remove('open');
+    }
+
+    function showToast(msg, type = 'success', undoFn = null) {
+      const host = document.getElementById('toast-host');
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+
+      const span = document.createElement('span');
+      span.textContent = msg;
+      el.appendChild(span);
+
+      if (undoFn) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toast-undo';
+        btn.textContent = 'Desfazer';
+        btn.onclick = () => {
+          undoFn();
+          el.remove();
+        };
+        el.appendChild(btn);
+      }
+
+      host.appendChild(el);
+      setTimeout(() => {
+        el.remove();
+      }, undoFn ? 4500 : 3000);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
