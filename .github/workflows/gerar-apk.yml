@@ -1,0 +1,74 @@
+name: Gerar APK FarmaValidade
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'www/index.html'
+      - 'capacitor.config.json'
+      - '.github/workflows/gerar-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Baixar codigo do repositorio
+        uses: actions/checkout@v7
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Configurar Java JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Instalar Capacitor 8 e gerar projeto Android
+        run: |
+          echo '{"name":"farmavalidade","version":"1.0.0","private":true}' > package.json
+          npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+          npx cap add android
+
+      - name: Adicionar permissao de camera no AndroidManifest.xml
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          perms = (
+              '    <uses-permission android:name="android.permission.CAMERA" />\n'
+              '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
+          )
+          if "</manifest>" not in text:
+              raise SystemExit("Tag </manifest> nao encontrada no AndroidManifest.xml")
+          if "android.permission.CAMERA" not in text:
+              text = text.replace("</manifest>", perms + "</manifest>", 1)
+              manifest.write_text(text, encoding="utf-8")
+          EOF
+          grep -n "CAMERA" android/app/src/main/AndroidManifest.xml
+
+      - name: Sincronizar arquivos web e compilar APK
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Preparar arquivo APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk FarmaValidade.apk
+
+      - name: Disponibilizar APK para download
+        uses: actions/upload-artifact@v7
+        with:
+          path: FarmaValidade.apk
+          archive: false
+          retention-days: 30
